@@ -11,9 +11,20 @@ MAGIC = b"MENC1"
 SALT_SIZE = 16
 NONCE_SIZE = 12  # Recommended size for GCM
 CHUNK_SIZE = 4 * 1024 * 1024  # 4 MB chunks
+EXT_BYTES = 255
+ENCRYPTED_CHUNK = 4
 
 
 def derive_key(password: str, salt: bytes) -> bytes:
+    """Derive a 256-bit encryption key from a password and salt using scrypt.
+
+    Args:
+        password: The user-supplied password to derive the key from.
+        salt: A random salt value used to make the KDF output unique.
+
+    Returns:
+        A 32-byte (256-bit) key suitable for AES-256-GCM.
+    """
     kdf = Scrypt(
         salt=salt,
         length=32,  # 256-bit key
@@ -25,7 +36,19 @@ def derive_key(password: str, salt: bytes) -> bytes:
 
 
 def build_nonce(base_nonce: bytes, counter: int) -> bytes:
-    # Derive a unique per-chunk nonce by XORing the last 8 bytes with a counter
+    """Build a unique per-chunk nonce by combining a base nonce with a counter.
+
+    The last 8 bytes of the base nonce are XORed with the big-endian
+    representation of the counter, ensuring a distinct nonce for each chunk
+    while keeping the nonce length suitable for AES-GCM.
+
+    Args:
+        base_nonce: A 12-byte base nonce stored in the file header.
+        counter: Zero-based chunk index used to differentiate this nonce.
+
+    Returns:
+        A 12-byte nonce unique to the given chunk counter.
+    """
     counter_bytes = struct.pack(">Q", counter)
     nonce = bytearray(base_nonce)
     for i in range(8):
@@ -34,13 +57,28 @@ def build_nonce(base_nonce: bytes, counter: int) -> bytes:
 
 
 def encrypt_media(input_path: Path, output_path: Path, password: str) -> None:
+    """Encrypt a media file into a chunked, authenticated, password-protected file.
+
+    The output file begins with a header containing the magic bytes, a random
+    salt, a base nonce, and the original file extension. The file contents are
+    then split into 4 MB chunks, each encrypted with AES-256-GCM using a
+    per-chunk nonce. A progress indicator is printed while encrypting.
+
+    Args:
+        input_path: Path to the plaintext media file to encrypt.
+        output_path: Path where the encrypted file will be written.
+        password: The password used to derive the encryption key.
+
+    Raises:
+        ValueError: If the original file extension is too long to store.
+    """
     salt = os.urandom(SALT_SIZE)
     base_nonce = os.urandom(NONCE_SIZE)
     key = derive_key(password, salt)
     aesgcm = AESGCM(key)
 
     ext_bytes = input_path.suffix.lower().encode("utf-8")
-    if len(ext_bytes) > 255:
+    if len(ext_bytes) > EXT_BYTES:
         raise ValueError("File extension is too long to store in header.")
 
     total_size = input_path.stat().st_size
@@ -69,6 +107,22 @@ def encrypt_media(input_path: Path, output_path: Path, password: str) -> None:
 
 
 def decrypt_media(input_path: Path, output_path: Path, password: str) -> None:
+    """Decrypt an encrypted media file back into its original plaintext form.
+
+    Reads the file header to recover the salt, base nonce, and original
+    extension. Each 4 MB encrypted chunk is decrypted with AES-256-GCM using
+    the derived key and per-chunk nonces. If the output path has no extension,
+    the original extension stored in the header is restored automatically.
+
+    Args:
+        input_path: Path to the encrypted file to decrypt.
+        output_path: Path where the decrypted file will be written.
+        password: The password used to derive the decryption key.
+
+    Raises:
+        ValueError: If the header is invalid, data is truncated, or decryption
+            fails due to a wrong password or tampered data.
+    """
     with input_path.open("rb") as fin:
         magic = fin.read(len(MAGIC))
         if magic != MAGIC:
@@ -95,10 +149,10 @@ def decrypt_media(input_path: Path, output_path: Path, password: str) -> None:
         with output_path.open("wb") as fout:
             counter = 0
             while True:
-                len_bytes = fin.read(4)
+                len_bytes = fin.read(ENCRYPTED_CHUNK)
                 if not len_bytes:
                     break
-                if len(len_bytes) != 4:
+                if len(len_bytes) != ENCRYPTED_CHUNK:
                     raise ValueError("Truncated chunk length prefix.")
 
                 (chunk_len,) = struct.unpack(">I", len_bytes)
@@ -124,6 +178,19 @@ def path_walker(
     password: str,
     apply: bool = False,
 ) -> None:
+    """Walk a directory tree and optionally encrypt media files with matching extensions.
+
+    Recursively searches ``file_path`` for files whose extensions are listed in
+    ``extensions``. When ``apply`` is True, each matching file is encrypted into
+    a sibling ``.enc`` file using the provided password; otherwise, a dry-run
+    message is printed instead.
+
+    Args:
+        file_path: Root directory to search recursively.
+        extensions: Iterable of file extensions to match (e.g., [".mp4", ".png"]).
+        password: The password to use for encryption when applying.
+        apply: If True, perform the encryption; if False, only print actions.
+    """
     print(f"Inside walker: {file_path} -- {apply}")
 
     for path in file_path.rglob("*"):
@@ -142,6 +209,16 @@ def path_walker(
 
 
 def main() -> None:
+    """Parse command-line arguments and dispatch to the requested operation.
+
+    Supports three subcommands:
+        - ``encryptd``: Encrypt media files matching given extensions within a folder.
+        - ``encrypt``: Encrypt a single media file.
+        - ``decrypt``: Decrypt a single encrypted file.
+
+    Validates input paths and invokes the appropriate encryption/decryption
+    routine, converting errors into user-friendly exit messages.
+    """
     parser = argparse.ArgumentParser(description="Encrypt or decrypt video and picture files using AES-256-GCM.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 

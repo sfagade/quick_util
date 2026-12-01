@@ -1,7 +1,8 @@
-import sys
-import os
 import argparse
+import os
+import sys
 from pathlib import Path
+
 from PIL import Image
 from pillow_heif import register_heif_opener
 
