@@ -19,7 +19,7 @@ def rename_matching_files(
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        if not path.match(pattern):
+        if not path.suffix == pattern:
             continue
 
         while True:
