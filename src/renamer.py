@@ -19,7 +19,7 @@ def rename_matching_files(
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        if not path.suffix == pattern:
+        if path.suffix != pattern:
             continue
 
         while True:
@@ -36,7 +36,9 @@ def rename_matching_files(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Recursively rename matching files to random names.")
+    parser = argparse.ArgumentParser(
+        description="Recursively rename matching files to random names."
+    )
     parser.add_argument("folder", type=Path, help="Target directory path")
     parser.add_argument(
         "pattern",

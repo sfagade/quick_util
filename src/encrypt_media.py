@@ -205,7 +205,7 @@ def path_walker(
                 print(f"Encrypting {path} in dir")
                 encrypt_media(path, path.with_name(f"{file_name}.enc"), password)
         else:
-            print(f"Ignoring file")
+            print("Ignoring file")
 
 
 def main() -> None:
@@ -219,7 +219,9 @@ def main() -> None:
     Validates input paths and invokes the appropriate encryption/decryption
     routine, converting errors into user-friendly exit messages.
     """
-    parser = argparse.ArgumentParser(description="Encrypt or decrypt video and picture files using AES-256-GCM.")
+    parser = argparse.ArgumentParser(
+        description="Encrypt or decrypt video and picture files using AES-256-GCM."
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     encd = subparsers.add_parser("encryptd", help="Encrypt a video or picture in folder")

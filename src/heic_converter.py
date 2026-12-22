@@ -1,6 +1,4 @@
 import argparse
-import os
-import sys
 from pathlib import Path
 
 from PIL import Image
@@ -8,6 +6,7 @@ from pillow_heif import register_heif_opener
 
 # Register HEIC opener with Pillow
 register_heif_opener()
+
 
 def convert_heic_to_jpeg(input_path, output_path=None, quality=90):
     """
@@ -20,7 +19,7 @@ def convert_heic_to_jpeg(input_path, output_path=None, quality=90):
             return False
 
         if output_path is None:
-            output_path = input_path.with_suffix('.jpg')
+            output_path = input_path.with_suffix(".jpg")
 
         output_path = Path(output_path)
 
@@ -36,6 +35,7 @@ def convert_heic_to_jpeg(input_path, output_path=None, quality=90):
     except Exception as e:
         print(f"Error converting {input_path}: {e}")
         return False
+
 
 def process_directory(directory, quality=90):
     """
@@ -61,17 +61,18 @@ def process_directory(directory, quality=90):
 
     print(f"\nFinished! Converted {success_count}/{len(heic_files)} files.")
 
+
 def main():
     parser = argparse.ArgumentParser(description="Convert HEIC images to JPEG.")
     parser.add_argument("path", help="Path to a .heic file or a directory containing .heic files")
     parser.add_argument("--quality", type=int, default=90, help="JPEG quality (default: 90)")
 
     args = parser.parse_args()
-    
+
     path = Path(args.path)
 
     if path.is_file():
-        if path.suffix.lower() == '.heic':
+        if path.suffix.lower() == ".heic":
             convert_heic_to_jpeg(path, quality=args.quality)
         else:
             print("Error: The provided file is not a .heic file.")
@@ -79,6 +80,7 @@ def main():
         process_directory(path, quality=args.quality)
     else:
         print(f"Error: Invalid path: {path}")
+
 
 if __name__ == "__main__":
     main()
